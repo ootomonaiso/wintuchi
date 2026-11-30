@@ -11,11 +11,10 @@
 //!     TBWIDGET_STATE / TBWIDGET_LOG / TBWIDGET_TITLE でも可）
 #![windows_subsystem = "windows"]
 
-use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
 use sysinfo::System;
-use tbwidget::{default_base_dir, AppInfo, Cfg, Widget};
+use tbwidget::{apply_cli_env, default_base_dir, AppInfo, Cfg, Widget};
 
 static SYS: OnceLock<Mutex<System>> = OnceLock::new();
 
@@ -66,79 +65,6 @@ fn envmon_defaults() -> Cfg {
     cfg
 }
 
-/// 環境変数 → CLI の順で上書きを適用する（CLI が最優先）。
-fn apply_overrides(mut app: AppInfo) -> AppInfo {
-    // 環境変数
-    if let Ok(v) = std::env::var("TBWIDGET_APP_ID") {
-        app.app_id = v;
-    }
-    if let Ok(v) = std::env::var("TBWIDGET_TITLE") {
-        app.window_title = v;
-    }
-    if let Ok(v) = std::env::var("TBWIDGET_DATA_DIR") {
-        app.base_dir = Some(PathBuf::from(v));
-    }
-    if let Ok(v) = std::env::var("TBWIDGET_CONFIG") {
-        app.config_path = Some(PathBuf::from(v));
-    }
-    if let Ok(v) = std::env::var("TBWIDGET_STATE") {
-        app.state_path = Some(PathBuf::from(v));
-    }
-    if let Ok(v) = std::env::var("TBWIDGET_LOG") {
-        app.log_path = Some(PathBuf::from(v));
-    }
-
-    // CLI 引数（--key value）
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut i = 0;
-    while i < args.len() {
-        let key = args[i].as_str();
-        let val = args.get(i + 1).cloned();
-        let mut took = false;
-        match key {
-            "--app-id" => {
-                if let Some(v) = val.clone() {
-                    app.app_id = v;
-                    took = true;
-                }
-            }
-            "--title" => {
-                if let Some(v) = val.clone() {
-                    app.window_title = v;
-                    took = true;
-                }
-            }
-            "--data-dir" => {
-                if let Some(v) = val.clone() {
-                    app.base_dir = Some(PathBuf::from(v));
-                    took = true;
-                }
-            }
-            "--config" => {
-                if let Some(v) = val.clone() {
-                    app.config_path = Some(PathBuf::from(v));
-                    took = true;
-                }
-            }
-            "--state" => {
-                if let Some(v) = val.clone() {
-                    app.state_path = Some(PathBuf::from(v));
-                    took = true;
-                }
-            }
-            "--log" => {
-                if let Some(v) = val.clone() {
-                    app.log_path = Some(PathBuf::from(v));
-                    took = true;
-                }
-            }
-            _ => {}
-        }
-        i += if took { 2 } else { 1 };
-    }
-    app
-}
-
 fn main() {
     // 既定は EnvMonitor: %APPDATA%\EnvMonitor\overlay.{config,state,log}。
     // これにより EnvMonitor(Python) 側は無改修で overlay.state.json を書けば連携できる。
@@ -149,6 +75,6 @@ fn main() {
         .with_defaults(envmon_defaults())
         .with_fallback(sysinfo_fallback);
 
-    let app = apply_overrides(app);
+    let app = apply_cli_env(app);
     tbwidget::run(app);
 }

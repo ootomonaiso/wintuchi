@@ -22,7 +22,8 @@ from .model import Severity
 
 log = logging.getLogger(__name__)
 
-# metric -> (単位, Reading属性, 小数桁)
+# metric -> (単位, Reading属性, 小数桁)。
+# EnvMonitor の metric 定義の**単一情報源**。produce_state_envmon.py もここを import する。
 METRICS = {
     "temp": ("℃", "temp", 1),
     "humid": ("%", "humid", 0),

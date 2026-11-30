@@ -30,19 +30,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import requests  # noqa: E402
 
 from envmon.config import load_config  # noqa: E402
+from envmon.overlay_bridge import METRICS  # noqa: E402  # metric定義の単一情報源
 from envmon.poller import latest_per_sensor, parse_records  # noqa: E402
 
 STATE_PATH = r"C:/Users/ootom/envmon-overlay.state.json"
 INTERVAL_SEC = 2.0
 
 GREEN, ORANGE, RED, GRAY, LUX = "#3BA55D", "#E8A33D", "#E24C4C", "#8A8A8A", "#4A90D9"
-
-# metric -> (単位, Reading属性, 小数桁)
-METRICS = {
-    "temp": ("℃", "temp", 1),
-    "humid": ("%", "humid", 0),
-    "lux": ("lx", "lux", 0),
-}
 
 
 def color_for(metric: str, value, room_cfg: dict) -> str:

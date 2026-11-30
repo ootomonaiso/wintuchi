@@ -177,6 +177,7 @@ deep copy）。`DEFAULT_CONFIG` と同形で、全キーが常に存在する:
 ### 2.1 公開シンボル一覧
 
 ```rust
+pub use cli::apply_cli_env;
 pub use paths::{default_base_dir, Paths};
 pub use schema::{color_or, parse_color, Cfg, Pos, StateIn, Widget};
 
@@ -184,6 +185,9 @@ pub type FallbackFn = fn(&Cfg) -> Vec<Widget>;
 pub struct AppInfo { /* §2.2 */ }
 pub fn run(info: AppInfo);
 ```
+
+薄いラッパバイナリ（`tbwidget-runner` / `envmon-overlay`）はいずれも
+`apply_cli_env(AppInfo) -> AppInfo` を通して CLI/環境変数の上書きを適用する（§2.11）。
 
 ### 2.2 `AppInfo` — アプリ定義（ビルダ）
 
@@ -202,6 +206,7 @@ pub fn run(info: AppInfo);
 | `with_tray` | `fn with_tray(self, tip: &str, emoji: &str, color: &str) -> Self` | `Cfg::default()` の値 | `defaults.tray_tip`/`tray_emoji`/`tray_color` を上書き |
 | `with_defaults` | `fn with_defaults(self, cfg: Cfg) -> Self` | `Cfg::default()` | `config.json` 初回生成時の既定値一式を丸ごと差し替え |
 | `with_fallback` | `fn with_fallback(self, f: FallbackFn) -> Self` | `None` | `state.json` が無い/空/壊れている時に呼ぶ関数を登録 |
+| `with_tray_enabled` | `fn with_tray_enabled(self, enabled: bool) -> Self` | `None`（＝config/既定に従う） | トレイ表示を**config より優先して強制**（`--no-tray` 相当）。既存 config があっても確実に効く |
 
 個別パス指定（`with_*_path`）は `with_base_dir`/`with_file_names` より**優先**される
 （`Paths::resolve` が個別指定→base_dir+ファイル名の順で解決）。
@@ -264,6 +269,7 @@ pub fn run(info: AppInfo);
 | `separator` | `String` | `"   "` |
 | `hide_on_fullscreen` | `bool` | `true` |
 | `tray_emoji`/`tray_color`/`tray_tip` | `String` | `"📊"`/`"#4C8DEC"`/`"tbwidget"` |
+| `tray_enabled` | `bool` | `true`（false でトレイアイコンを出さない＝二重化回避） |
 | `extra` | `serde_json::Map<String, Value>`（`#[serde(flatten)]`） | `{}` |
 
 `extra` はアプリ固有キー（例: `envmon-overlay` の `show_cpu`/`cpu_label`）を未知キーの
@@ -355,3 +361,28 @@ fn main() {
 
 外部プロセス（Rust 以外でもよい）は `%APPDATA%\MyApp\state.json` に
 `{"widgets": [...]}` を原子的に書けば、このバイナリが読んで描画する。
+
+### 2.11 `apply_cli_env(info: AppInfo) -> AppInfo`
+
+```rust
+pub fn apply_cli_env(info: AppInfo) -> AppInfo;
+```
+
+環境変数 → CLI 引数の順で `AppInfo` を上書きする（**CLI が最優先**）。ラッパバイナリを
+自前で書かずとも、`tbwidget-runner`（ブランド中立ランナー）や `envmon-overlay` をそのまま
+任意アプリ用に流用できる。独自バイナリでも `run(apply_cli_env(app))` と1行挟むだけでよい。
+
+| CLI | 環境変数 | 上書き対象 |
+|---|---|---|
+| `--app-id NAME` | `TBWIDGET_APP_ID` | `app_id` |
+| `--title T` | `TBWIDGET_TITLE` | `window_title` |
+| `--data-dir DIR` | `TBWIDGET_DATA_DIR` | `base_dir` |
+| `--config PATH` | `TBWIDGET_CONFIG` | `config_path` |
+| `--state PATH` | `TBWIDGET_STATE` | `state_path` |
+| `--log PATH` | `TBWIDGET_LOG` | `log_path` |
+| `--no-tray`（値を取らない） | `TBWIDGET_NO_TRAY`（`1`/`true`/`yes`/`on`） | `tray_enabled_override = Some(false)` |
+
+> `--no-tray`/`TBWIDGET_NO_TRAY` は **config の `tray_enabled` より優先する実行時強制**で、
+> 既存の `config.json` に `"tray_enabled": true` があっても確実にトレイを抑止する
+> （`config.json` 自体は書き換えない＝次回 `--no-tray` 無しで起動すれば config に従う）。
+> Rust から組み込む場合は `AppInfo::with_tray_enabled(false)` が同じ強制上書きになる。

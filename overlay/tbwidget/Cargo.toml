@@ -2,7 +2,14 @@
 name = "tbwidget"
 version = "0.1.0"
 edition = "2021"
-description = "Generic taskbar-following widget rendering engine (Win32, state.json-driven)"
+description = "Generic taskbar-following widget rendering engine for Windows (Win32, state.json-driven)"
+repository = "https://github.com/ootomonaiso/wintuchi"
+readme = "README.md"
+keywords = ["taskbar", "overlay", "widget", "windows", "win32"]
+categories = ["gui", "os::windows-apis"]
+# crates.io 公開時は license（または license-file）が必須。利用者が選ぶべき法的事項のため
+# 既定では未指定。例: license = "MIT OR Apache-2.0"
+# license = "MIT OR Apache-2.0"
 
 [lib]
 name = "tbwidget"

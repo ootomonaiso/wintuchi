@@ -96,14 +96,16 @@
 ## `overlay/` — 表示ウィジェット（Rust、別プロセス）
 
 Python 本体とは別にビルド・起動される独立バイナリ群。Cargo workspace で
-汎用エンジン `tbwidget` と薄いバイナリ `envmon-overlay` に分かれています。
+汎用エンジン `tbwidget` と、それを呼ぶ薄いバイナリ 2 つ
+（ブランド中立の `tbwidget-runner`・EnvMonitor 向けの `envmon-overlay`）に分かれています。
 設定スキーマ・ビルド手順の詳細は [`../overlay/README.md`](../overlay/README.md)、
 `tbwidget` の公開関数・型（`AppInfo`/`Cfg`/`Widget`等）のシグネチャは
 [`API.md`](API.md) §2 を参照してください（本ドキュメントでは Python との境界のみ扱います）。
 
 | クレート | 責務 |
 |---|---|
-| `tbwidget` | 汎用のタスクバー追従ウィジェット描画エンジン。`state.json` を読んで描くだけで内容を解釈しない。 |
+| `tbwidget` | 汎用のタスクバー追従ウィジェット描画エンジン。`state.json` を読んで描くだけで内容を解釈しない。CLI/環境変数の上書きは `cli.rs`（`apply_cli_env`）に集約し、各バイナリで共有。 |
+| `tbwidget-runner` | ブランド中立の汎用ランナー。既定 app-id = `tbwidget`、内蔵フォールバックを持たず、任意アプリの外部プロデューサが `state.json` を書いて使う「単体 exe」用途の入口。 |
 | `envmon-overlay` | `tbwidget` の薄いバイナリ。EnvMonitor 向けの既定（パス・トレイ色・内蔵 CPU/MEM フォールバック）を注入する。 |
 
 Python 側との境界（`envmon/overlay_bridge.py` が書く）：`%APPDATA%\EnvMonitor\overlay.state.json`

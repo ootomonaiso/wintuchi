@@ -502,13 +502,23 @@ pub(crate) fn run_window(info: AppInfo) {
         apply_all(hwnd);
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
 
-        let (emoji, tcol, tip) = {
+        let (emoji, tcol, tip, tray_enabled) = {
             let app = APP.get().unwrap().lock().unwrap();
-            (app.cfg.tray_emoji.clone(), app.cfg.tray_color.clone(), app.cfg.tray_tip.clone())
+            (
+                app.cfg.tray_emoji.clone(),
+                app.cfg.tray_color.clone(),
+                app.cfg.tray_tip.clone(),
+                app.cfg.tray_enabled,
+            )
         };
-        let icon = make_emoji_icon(&emoji, parse_color(&tcol, 0x00EC_8D4C)).unwrap_or_default();
-        tray_add(hwnd, icon, &tip);
-        log("tray added, entering loop");
+        if tray_enabled {
+            let icon =
+                make_emoji_icon(&emoji, parse_color(&tcol, 0x00EC_8D4C)).unwrap_or_default();
+            tray_add(hwnd, icon, &tip);
+            log("tray added, entering loop");
+        } else {
+            log("tray disabled, entering loop");
+        }
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, HWND::default(), 0, 0).as_bool() {

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["tbwidget", "envmon-overlay"]
+members = ["tbwidget", "tbwidget-runner", "envmon-overlay"]
 
 [profile.release]
 opt-level = "z"

@@ -45,6 +45,9 @@ pub struct Cfg {
     pub tray_emoji: String,
     pub tray_color: String,
     pub tray_tip: String, // トレイアイコンのツールチップ
+    /// トレイアイコンを出すか。自前トレイを持つ別アプリに組み込むときは false にして
+    /// トレイ二重化を避ける（既定 true）。
+    pub tray_enabled: bool,
     /// アプリ固有の追加設定（例: EnvMonitor の show_cpu / cpu_label 等）。
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
@@ -78,6 +81,7 @@ impl Default for Cfg {
             tray_emoji: "📊".into(),
             tray_color: "#4C8DEC".into(),
             tray_tip: "tbwidget".into(),
+            tray_enabled: true,
             extra: serde_json::Map::new(),
         }
     }
@@ -281,6 +285,19 @@ mod tests {
         assert!(!back.extra_bool("show_cpu", true));
         assert_eq!(back.extra_str("cpu_label", "CPU"), "プロセッサ");
         assert_eq!(back.extra_str("missing", "dflt"), "dflt");
+    }
+
+    #[test]
+    fn tray_enabled_defaults_true_and_round_trips() {
+        assert!(Cfg::default().tray_enabled);
+        // 旧 config（tray_enabled キー無し）でも default で true に埋まる（後方互換）。
+        let legacy: Cfg = serde_json::from_str("{}").unwrap();
+        assert!(legacy.tray_enabled);
+        // false を明示すれば保持される。
+        let mut cfg = Cfg::default();
+        cfg.tray_enabled = false;
+        let back: Cfg = serde_json::from_str(&serde_json::to_string(&cfg).unwrap()).unwrap();
+        assert!(!back.tray_enabled);
     }
 
     #[test]

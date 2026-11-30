@@ -24,26 +24,40 @@ Rust から埋め込む際の公開関数・型（`AppInfo` のビルダメソ�
 overlay/
   Cargo.toml          … workspace（profile.release を集約）
   tbwidget/           … 再利用エンジン crate（アプリ非依存・sysinfo 非依存）
-    src/lib.rs        … 公開 API（AppInfo / run / Cfg / Widget）
+    src/lib.rs        … 公開 API（AppInfo / run / apply_cli_env / Cfg / Widget）
+    src/cli.rs        … CLI 引数・環境変数による AppInfo 上書き（ラッパ間で共有）
     src/schema.rs     … config.json / state.json のスキーマ＋色パース
     src/paths.rs      … ベースディレクトリ・各ファイルパスの解決
     src/render.rs     … 型付き Widget の幅測定＋描画（フローレイアウト）
     src/engine.rs     … Win32 本体（窓・追従・ドラッグ・トレイ・ループ）
+  tbwidget-runner/    … ブランド中立の汎用ランナー（任意アプリの外部プロデューサ用）
+    src/main.rs       … 既定 app-id = tbwidget。内蔵フォールバックは持たない
   envmon-overlay/     … 薄い EnvMonitor 向けバイナリ
     src/main.rs       … ブランド既定＋内蔵 CPU/MEM フォールバックを注入
 ```
 
 - **`tbwidget`** … 他プロジェクトから `tbwidget = { path = "..." }` で組み込める汎用エンジン。
-- **`envmon-overlay`** … `tbwidget::run(AppInfo{...})` を呼ぶだけの薄いバイナリ。
-  CLI/環境変数でパスや app-id を差し替えれば、そのまま**汎用オーバーレイランナー**になる。
+- **`tbwidget-runner`** … 「単体 exe ＋外部プロデューサ」で任意アプリに使うためのブランド中立
+  ランナー。既定で `%APPDATA%\tbwidget\{config,state,log}.json` を読み書きし、state.json が
+  無いときは控えめなプレースホルダを描く（アプリ固有の内蔵表示は持たない）。CLI/環境変数で
+  差し替え可能。
+- **`envmon-overlay`** … `tbwidget::run(AppInfo{...})` を呼ぶだけの薄い EnvMonitor 製品バイナリ。
+  内蔵 CPU/MEM フォールバックを持つ。こちらも CLI/環境変数で任意アプリ用に流用できる。
 
 ### 最小の組み込み例（他アプリ）
 
 ```rust
 let app = tbwidget::AppInfo::new("MyApp")
     .with_tray(" 自作ウィジェット", "⚡", "#4C8DEC");
-tbwidget::run(app); // メッセージループへ（終了までブロック）
+tbwidget::run(tbwidget::apply_cli_env(app)); // メッセージループへ（終了までブロック）
 // → %APPDATA%\MyApp\{config,state}.json を読み書きして描画
+```
+
+Rust を書かずに「単体 exe ＋外部プロデューサ」で済ませたいだけなら、ビルド済みの
+`tbwidget-runner.exe` を起動し、下記 §6 の形式で state.json を書くだけでよい:
+
+```powershell
+tbwidget-runner.exe --app-id MyApp --state C:\myapp\widget.json
 ```
 
 ---
@@ -58,8 +72,9 @@ $env:CARGO_TARGET_DIR = "C:/Users/ootom/envmon-overlay-target"
 cargo build --release --manifest-path overlay/Cargo.toml
 ```
 
-出力: `%CARGO_TARGET_DIR%/release/envmon-overlay.exe`（約 540KB、単一ファイル）。
-テスト: `cargo test -p tbwidget`（スキーマのパース/後方互換/色解決）。
+出力: `%CARGO_TARGET_DIR%/release/` に `envmon-overlay.exe`（約 520KB）と
+`tbwidget-runner.exe`（約 450KB）。いずれも単一ファイル・ランタイム DLL 不要。
+テスト: `cargo test -p tbwidget`（スキーマのパース/後方互換/色解決/tray_enabled）。
 
 > MSVC ツールチェーンなら日本語パスでも通るので `CARGO_TARGET_DIR` の逃がしは不要。
 
@@ -75,7 +90,8 @@ Start-Process "C:/Users/ootom/envmon-overlay-target/release/envmon-overlay.exe"
 
 ### CLI / 環境変数での上書き（アプリ非依存化）
 
-`envmon-overlay` は既定で EnvMonitor 用だが、指定を上書きすれば任意アプリ用に流用できる。
+`tbwidget-runner`・`envmon-overlay` はどちらも同じフラグ／環境変数で設定を上書きできる
+（内部で共通の `tbwidget::apply_cli_env` を通す）。任意アプリ用に流用したいときはこれで差し替える。
 
 | CLI | 環境変数 | 意味 |
 |---|---|---|
@@ -85,13 +101,20 @@ Start-Process "C:/Users/ootom/envmon-overlay-target/release/envmon-overlay.exe"
 | `--config PATH` | `TBWIDGET_CONFIG` | config.json の絶対パス |
 | `--state PATH` | `TBWIDGET_STATE` | state.json の絶対パス |
 | `--log PATH` | `TBWIDGET_LOG` | ログの絶対パス |
+| `--no-tray` | `TBWIDGET_NO_TRAY`（`1`/`true` 等） | トレイアイコンを出さない（自前トレイを持つ別アプリに組み込むとき） |
 
 ```powershell
-# 例: 別アプリのウィジェットとして使う
-envmon-overlay --app-id MyApp --data-dir C:\myapp --state C:\myapp\widget.json
+# 例: 別アプリのウィジェットとして使う（ブランド中立ランナー推奨）
+tbwidget-runner --app-id MyApp --data-dir C:\myapp --state C:\myapp\widget.json
 ```
 
-（CLI が環境変数より優先。未指定は EnvMonitor 既定＝`%APPDATA%\EnvMonitor\overlay.*`。）
+- CLI が環境変数より優先。
+- `tbwidget-runner` の未指定時の既定は `%APPDATA%\tbwidget\{config,state,log}.json`、
+  `envmon-overlay` の既定は `%APPDATA%\EnvMonitor\overlay.*`。
+- `--no-tray`/`TBWIDGET_NO_TRAY` は **config より優先する実行時強制**。既存 config.json に
+  `"tray_enabled": true` があっても、その起動は確実にトレイ無しになる（config ファイルは
+  書き換えない＝次回フラグ無しで起動すれば config に従う）。恒久的に消すなら §7 で
+  `"tray_enabled": false` を設定する。
 
 ## 3. 操作
 
@@ -216,7 +239,9 @@ write([{"type": "chip", "label": "CPU", "value": "12%", "fg": "#3BA55D"}])
 
   "tray_emoji": "📊",       // トレイアイコンに使う絵文字（単色シルエットで描画）
   "tray_color": "#4C8DEC",  // トレイアイコンの色
-  "tray_tip": "EnvMonitor"  // トレイのツールチップ
+  "tray_tip": "EnvMonitor", // トレイのツールチップ
+  "tray_enabled": true      // false でトレイアイコンを出さない（自前トレイを持つ別アプリに
+                            // 組み込む際の二重化回避）。起動時に1回だけ参照
 
   // アプリ固有キーは素通しで保持（前方互換）。
   // envmon-overlay は内蔵フォールバック用に show_cpu/show_mem/cpu_label/mem_label を使う。

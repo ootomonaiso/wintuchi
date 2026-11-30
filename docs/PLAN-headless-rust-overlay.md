@@ -181,7 +181,8 @@ Python `taskwidget` の Rust 後継。エンジンは汎用（state.json を描�
 - **Phase 5 — Tk 撤去（完了 2026-11-26, commit e415fd4・不可逆）**: flyout.py/widget.py/settings_ui.py/tools/preview_* を削除、theme.py は customtkinter 除去＝`resolve()` をレジストリ(`AppsUseLightTheme`)判定へ、main.py は `threading.Event` 待機のヘッドレスループへ、tray.py はメニューを表示トグル/設定/更新/終了に差替、requirements から customtkinter 除去。検証: ヘッドレス起動smoke・`test_logic` 20 PASS・`_smoke_phase4` PASS・import時 tkinter/customtkinter 非ロード確認。
 - **Phase 6 — 配布・文書（一部完了 2026-11-26, commit e9e82d2）**: `build/envmon.spec`（customtkinter 同梱除去・`settings.html` を datas に追加・tkinter/customtkinter を excludes へ）、README/BUILD.md/docs(ARCHITECTURE・MODULES) 更新は完了。
   **完了済み（追記）**: `taskwidget/`(Python) は退役決定済み・作業ツリーから削除済み（旧ディレクトリは現在存在しない）。
-  **残**: (1) `build.ps1` への cargo ビルド＋`envmon-overlay.exe` の dist 配置の自動化（`build.ps1` は現在 PyInstaller のみで cargo 呼び出しを含まない）。(2) envmon(pystray) と overlay 自前トレイの**トレイ二重化**解消 — `overlay/tbwidget/src/engine.rs` の `tray_add` は無条件に呼ばれ、無効化できる CLI/環境変数（`TBWIDGET_NO_TRAY` 相当）が実装側に存在しないため未着手。
+  **残**: (1) `build.ps1` への cargo ビルド＋`envmon-overlay.exe`/`tbwidget-runner.exe` の dist 配置の自動化（`build.ps1` は現在 PyInstaller のみで cargo 呼び出しを含まない）。
+  **解消済み（追記）**: (2) トレイ二重化の無効化手段 — `Cfg.tray_enabled`（既定 true）を追加し、`engine.rs` の `tray_add` を条件化。CLI `--no-tray` / 環境変数 `TBWIDGET_NO_TRAY`（`tbwidget::apply_cli_env` 経由、`tbwidget-runner`・`envmon-overlay` 共通）で既定を折れる。恒久無効化は `config.json` の `"tray_enabled": false`。なお envmon 製品で envmon-overlay 側トレイを既定オフにするか（＝pystray のみに一本化するか）は製品判断として未決（機構は用意済み）。
 
 ## 8. リスク・残課題（埋め込み主採用で再評価）
 - **explorer.exe 再起動で子窓破棄**（最大の実地課題）: `TaskbarCreated` 購読→再構築で対処。PoC の次に実装・検証必須。

@@ -12,11 +12,13 @@
 //! tbwidget::run(app); // メッセージループに入る（終了までブロック）
 //! ```
 
+mod cli;
 mod engine;
 mod paths;
 mod render;
 mod schema;
 
+pub use cli::apply_cli_env;
 pub use paths::{default_base_dir, Paths};
 pub use schema::{color_or, parse_color, Cfg, Pos, StateIn, Widget};
 
@@ -47,6 +49,10 @@ pub struct AppInfo {
     pub defaults: Cfg,
     /// state.json 不在時のフォールバック。
     pub fallback: Option<FallbackFn>,
+    /// トレイ表示を config より優先して強制する上書き（`--no-tray` 等）。
+    /// `Some(v)` のとき、既存 config.json の `tray_enabled` に関わらず実行時に `v` を使う
+    /// （config ファイル自体は書き換えない）。`None` なら config/既定に従う。
+    pub tray_enabled_override: Option<bool>,
 }
 
 impl AppInfo {
@@ -65,6 +71,7 @@ impl AppInfo {
             log_name: "overlay.log".into(),
             defaults: Cfg::default(),
             fallback: None,
+            tray_enabled_override: None,
         }
     }
 
@@ -110,6 +117,12 @@ impl AppInfo {
         self.fallback = Some(f);
         self
     }
+    /// トレイ表示を config より優先して強制する（`--no-tray` 相当）。
+    /// `with_defaults`/config の `tray_enabled` と違い、既存 config があっても確実に効く。
+    pub fn with_tray_enabled(mut self, enabled: bool) -> Self {
+        self.tray_enabled_override = Some(enabled);
+        self
+    }
 
     fn resolve_paths(&self) -> Paths {
         Paths::resolve(
@@ -131,6 +144,8 @@ pub(crate) struct App {
     pub defaults: Cfg,
     pub paths: Paths,
     pub fallback: Option<FallbackFn>,
+    /// `AppInfo::tray_enabled_override` の実行時コピー。load_cfg が毎回適用する。
+    pub tray_override: Option<bool>,
     pub mtime: Option<SystemTime>,
     pub dragging: bool,
     pub drag_off: (i32, i32),
@@ -172,20 +187,26 @@ pub(crate) fn cfg_clone() -> Cfg {
 
 /// config.json を読む。無ければ既定を書き出して返す。壊れていれば既定。
 pub(crate) fn load_cfg() -> Cfg {
-    let (path, defaults) = {
+    let (path, defaults, tray_override) = {
         let a = APP.get().unwrap().lock().unwrap();
-        (a.paths.config.clone(), a.defaults.clone())
+        (a.paths.config.clone(), a.defaults.clone(), a.tray_override)
     };
-    match std::fs::read_to_string(&path) {
+    let mut cfg = match std::fs::read_to_string(&path) {
         Ok(s) => serde_json::from_str::<Cfg>(&s).unwrap_or_else(|e| {
             log(&format!("config parse error -> defaults: {e}"));
             defaults
         }),
         Err(_) => {
+            // config が無ければ既定を書き出す。override は実行時のみで、ファイルには残さない。
             save_cfg(&defaults);
             defaults
         }
+    };
+    // `--no-tray` 等の強制上書きは config の値に関わらず最後に適用（ファイルは書き換えない）。
+    if let Some(v) = tray_override {
+        cfg.tray_enabled = v;
     }
+    cfg
 }
 
 pub(crate) fn save_cfg(c: &Cfg) {
@@ -266,6 +287,7 @@ pub fn run(info: AppInfo) {
             defaults: info.defaults.clone(),
             paths,
             fallback: info.fallback,
+            tray_override: info.tray_enabled_override,
             mtime: None,
             dragging: false,
             drag_off: (0, 0),
